@@ -15,25 +15,28 @@ int main(){
     memory[0x200] = 0x61;
     memory[0x201] = 0x05;
 
-    memory[0x202] = 0x62;
-    memory[0x203] = 0x09;
-    memory[0x204] = 0x63;
-    memory[0x205] = 0x07;
-    memory[0x206] = 0x71;
-    memory[0x207] = 0x03;
+    memory[0x202] = 0x12;
+    memory[0x203] = 0x08;
+    memory[0x204] = 0x61;
+    memory[0x205] = 0x0A;
+    memory[0x206] = 0x61;
+    memory[0x207] = 0x0F;
+    memory[0x208] = 0x71;
+    memory[0x209] = 0x03;
 
+
+
+    for (int i = 0; i < 3; i++){
+        //Thinking about putting if PC <= memory.size()- 2 here
+        uint16_t fetchedInstruction{};
+        if (PC <= memory.size()- 2){
+        fetchedInstruction = (memory[PC] << 8) | memory[PC+1];}
+        else{        
+            std::cerr << "Error: PC Out of Bounds!\n";
+            throw std::out_of_range{"Program counter out of bounds"};
+        }
 
     
-    //Thinking about putting if PC <= memory.size()- 2 here
-    uint16_t fetchedInstruction{};
-    if (PC <= memory.size()- 2){
-     fetchedInstruction = (memory[PC] << 8) | memory[PC+1];}
-    else{        
-        std::cerr << "Error: PC Out of Bounds!\n";
-        throw std::out_of_range{"Program counter out of bounds"};
-    }
-
-    for (int i = 0; i < 4; i++){
         std::cout << "Fetched Instruction: 0x";
         std::cout << std::hex << fetchedInstruction << '\n';
         
@@ -42,20 +45,30 @@ int main(){
         uint8_t opcode = (fetchedInstruction & 0xF000) >> 12; // can just do uint8_t opcode = fetchedInstruction >> 12; since the 12 bits go away when shifting
         uint8_t x = (fetchedInstruction & 0x0F00) >> 8;
         uint8_t kk = (fetchedInstruction & 0x00FF);
+        uint16_t NNN = (fetchedInstruction & 0x0FFF);
 
         switch (opcode){
+            case 1: //1NNN - Jump to address NNN
+                PC = NNN;
+                break;
+
             case 6: //6xkk set register Vx to the value kk. 
                 registers[x] = kk;
-                std::cout << "Register V" <<  static_cast<int>(x)<<": " << static_cast<int>(registers[x]) << '/n';
                 break;
             case 7:
+                //7xkk - Add kk to Vx
+                registers[x] +=kk;
+                break;
 
             default:
+
                 throw std::invalid_argument("Unknown opcode: " + std::to_string(opcode));
-                break;
 
         }
     }
-
+    for (int i = 1; i <=1; i++){
+    std::cout << "Register V" <<  std::dec << static_cast<int>(i)<<": " << static_cast<int>(registers[i]) << '\n';
+    }
+    std::cout << "PC: 0x" << std::hex << PC << '\n';
     return 0;
 }
