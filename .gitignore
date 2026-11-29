@@ -1,0 +1,16 @@
+# Compiled binaries
+chip8
+*.exe
+*.o
+a.out
+
+# Build directories
+build/
+
+# Temporary experiments
+scratch
+scratch.cpp
+
+# ROM files
+*.ch8
+*.rom

@@ -1,0 +1,1 @@
+First Problem runnign into rn is that CHIP-8 Instructions are 16 bits long.
