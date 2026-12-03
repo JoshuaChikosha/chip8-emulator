@@ -1,5 +1,6 @@
 #include <array>
 #include <cstdint>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -10,19 +11,35 @@ int main(){
     
     uint16_t indexRegister{};
     uint16_t PC{0x200}; //programCounter
+    uint8_t* start = memory.data() + PC;
     uint8_t stackPointer{};
     
-    memory[0x200] = 0x61;
-    memory[0x201] = 0x05;
 
-    memory[0x202] = 0x12;
-    memory[0x203] = 0x08;
-    memory[0x204] = 0x61;
-    memory[0x205] = 0x0A;
-    memory[0x206] = 0x61;
-    memory[0x207] = 0x0F;
-    memory[0x208] = 0x71;
-    memory[0x209] = 0x03;
+    
+    std::ifstream rom{
+        "program.ch8",
+        std::ios::binary | std::ios::ate //Opens the file and positions the cursor at the end.
+    };
+
+    if (!rom.is_open()) {
+        throw std::runtime_error{"Failed to open ROM"};
+    }
+    
+    auto romSize = rom.tellg(); //returns value type of std::streampos which reps a pos within a stream. if it fails it returns t returns std::streampos(-1).
+
+    if (romSize == std::streampos(-1)) {
+        throw std::runtime_error{"Failed to determine ROM size"};
+    }
+    else if (romSize > memory.size() - PC ){ //	Returns the current read position (since It got moved to the end we now know the size of the file.)
+        throw std::runtime_error("File too large: exceeds maximum allowed size.");
+    }
+    
+    if (!rom.seekg(0, std::ios::beg)) //moves cursor back to the beginning to actually read the contents.
+        throw std::runtime_error{"Failed to move cursor to start of the file"};
+
+    if (!rom.read(reinterpret_cast<char*>(start), romSize)){ //use this for converting pointers?
+        throw std::runtime_error{"Failed to read contents of the ROM"};
+    } //C++ provides the following member function for reading unformatted data from a stream:
 
 
 
@@ -46,19 +63,24 @@ int main(){
         uint8_t x = (fetchedInstruction & 0x0F00) >> 8;
         uint8_t kk = (fetchedInstruction & 0x00FF);
         uint16_t NNN = (fetchedInstruction & 0x0FFF);
-
+        
         switch (opcode){
-            case 1: //1NNN - Jump to address NNN
+            case 0x0001: //1NNN - Jump to address NNN
                 PC = NNN;
                 break;
 
-            case 6: //6xkk set register Vx to the value kk. 
+            case 0x0006: //6xkk set register Vx to the value kk. 
                 registers[x] = kk;
                 break;
-            case 7:
+            case 0x0007:
                 //7xkk - Add kk to Vx
                 registers[x] +=kk;
                 break;
+            case 0x0008:
+
+            case 0x0009:
+
+            case 0x000A:
 
             default:
 
