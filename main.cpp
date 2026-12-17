@@ -13,11 +13,16 @@ int main(){
     uint16_t PC{0x200}; //programCounter
     uint8_t* start = memory.data() + PC;
     uint8_t stackPointer{};
-    
+
+    constexpr int DISPLAY_WIDTH{64};
+    constexpr int DISPLAY_HEIGHT{32};
+
+    std::array<uint8_t, DISPLAY_WIDTH * DISPLAY_HEIGHT> display{};
+        
 
     
     std::ifstream rom{
-        "program.ch8",
+        "ibm-logo.ch8",
         std::ios::binary | std::ios::ate //Opens the file and positions the cursor at the end.
     };
 
@@ -43,7 +48,7 @@ int main(){
 
 
 
-    for (int i = 0; i < 3; i++){
+    for (int i = 0; i < 20; i++){
         //Thinking about putting if PC <= memory.size()- 2 here
         uint16_t fetchedInstruction{};
         if (PC <= memory.size()- 2){
@@ -61,10 +66,27 @@ int main(){
         
         uint8_t opcode = (fetchedInstruction & 0xF000) >> 12; // can just do uint8_t opcode = fetchedInstruction >> 12; since the 12 bits go away when shifting
         uint8_t x = (fetchedInstruction & 0x0F00) >> 8;
+        uint8_t y = (fetchedInstruction & 0x00F0) >> 4;
         uint8_t kk = (fetchedInstruction & 0x00FF);
         uint16_t NNN = (fetchedInstruction & 0x0FFF);
+        uint8_t n = (fetchedInstruction & 0x000F);
         
         switch (opcode){
+            case 0x0000:
+                if (NNN == 0x0E0){
+                    display.fill(0);
+                    break;
+                }
+                // else if (kk == 0xEE){
+                //     //finish later
+                //     break;
+                // }
+                else{
+                    throw std::invalid_argument("Unknown command 0x0"); 
+                }
+
+
+                break;
             case 0x0001: //1NNN - Jump to address NNN
                 PC = NNN;
                 break;
@@ -76,12 +98,38 @@ int main(){
                 //7xkk - Add kk to Vx
                 registers[x] +=kk;
                 break;
-            case 0x0008:
-
-            case 0x0009:
-
             case 0x000A:
+                indexRegister = NNN;
+                break;
+            
+            case 0x000D:{ //there's only one D instruction. 
+                uint8_t startY = registers[y];
+                uint8_t startX = registers[x];
+                registers[0xF] = 0; // Reset collision flag before drawing
 
+                if ( memory.size()< indexRegister + n){ //	Returns the current read position (since It got moved to the end we now know the size of the file.)
+                    throw std::runtime_error("sprite too large: exceeds maximum allowed size.");
+                }
+                for (int row  = 0; row <  n; ++row){
+                    uint8_t spriteByte = memory[indexRegister + row];
+                    uint8_t mask{0x80};
+                    for (int  col = 0; col < 8; col++){
+                        if (spriteByte & mask){
+                            uint8_t pixelY = (startY + row) % 32;
+                            uint8_t pixelX = (startX + col) % 64;
+                            size_t index = (pixelY * DISPLAY_WIDTH) + pixelX;
+
+                            if (display[index] == 1) {
+                                registers[0xF] = 1;
+                            }
+
+                            display[index] ^= 1;
+                        }   //1001001
+                        mask = mask >> 1;
+                    }
+                }
+                break;
+            }
             default:
 
                 throw std::invalid_argument("Unknown opcode: " + std::to_string(opcode));
@@ -92,5 +140,24 @@ int main(){
     std::cout << "Register V" <<  std::dec << static_cast<int>(i)<<": " << static_cast<int>(registers[i]) << '\n';
     }
     std::cout << "PC: 0x" << std::hex << PC << '\n';
+
+    std::cout << "IR:" << std::hex << indexRegister << '\n';
+
+    std::cout << "display:" << '\n';;
+    
+    for (int i = 0; i < DISPLAY_HEIGHT; i++){
+        for (int j  = 0; j < DISPLAY_WIDTH; j++){
+            size_t index = i * DISPLAY_WIDTH + j;
+            if (display[index] == 1){
+                std::cout << "#";
+            }
+            else{
+                std::cout << ".";
+            }
+            std::cout << display[index];
+        }
+        std::cout << '\n';
+    }
+
     return 0;
 }
