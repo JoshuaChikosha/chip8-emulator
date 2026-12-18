@@ -23,7 +23,7 @@ int main(){
 
     
     std::ifstream rom{
-        "stack-underflow.ch8",
+        "subtraction.ch8",
         std::ios::binary | std::ios::ate //Opens the file and positions the cursor at the end.
     };
 
@@ -49,7 +49,7 @@ int main(){
 
 
 
-    for (int i = 0; i < 17; i++){
+    for (int i = 0; i < 13; i++){
         //Thinking about putting if PC <= memory.size()- 2 here
         uint16_t fetchedInstruction{};
         if (PC <= memory.size()- 2){
@@ -131,6 +131,56 @@ int main(){
                 //7xkk - Add kk to Vx
                 registers[x] +=kk;
                 break;
+            case 0x0008:
+                switch (n){
+                    case 0x0:
+                        registers[x] = registers[y];
+                        break;
+                    case 0x1:
+                        registers[x] |= registers[y];
+                        break;
+                    case 0x2:
+                        registers[x] &= registers[y];
+                        break;
+                    case 0x3:
+                        registers[x] ^= registers[y];
+                        break;
+                    case 0x4:{  
+                        uint16_t sum = registers[x] + registers[y]; //avoid overflow by using a larger type for the sum
+                        registers[x] = static_cast<uint8_t>(sum);
+                        registers[0xF] = (sum > 255) ? 1 : 0; // Set carry flag
+                        break;
+                    }
+                    case 0x5:{
+                        bool noBorrow = registers[x] >= registers[y]; // compare before Vx is overwritten
+
+                        registers[x] = registers[x] - registers[y];
+                        registers[0xF] = noBorrow;
+
+                        break;
+                    }
+                    case 0x6:{
+                        uint8_t shiftedOut = registers[x] & 0x1; // Save least significant bit before shifting
+                        registers[x] >>= 1;
+                        registers[0xF] = shiftedOut; // Set VF last so it's correct even when x is 0xF
+                        break;
+                    }
+                    case 0x7:{
+                        bool noBorrow = registers[y] >= registers[x];
+
+                        registers[x] = registers[y] - registers[x];
+                        registers[0xF] = noBorrow;
+
+                        break;
+                    }
+                    case 0xE:{
+                        uint8_t shiftedOut = (registers[x] & 0x80) >> 7; // Save most significant bit before shifting
+                        registers[x] <<= 1;
+                        registers[0xF] = shiftedOut; // Set VF last so it's correct even when x is 0xF
+                        break;
+                    }
+                }
+                break;
             case 0x0009:
                 if (n == 0x0){
                     if (registers[x] != registers[y]){
@@ -179,12 +229,11 @@ int main(){
 
         }
     }
-    for (int i = 1; i <=3; i++){
+    for (int i = 1; i <= 15; i++){
     std::cout << "Register V" <<  std::dec << static_cast<int>(i)<<": " << static_cast<int>(registers[i]) << '\n';
     }
     std::cout << "PC: 0x" << std::hex << PC << '\n';
 
-    std::cout << "SP: x" << std::hex << stackPointer << '\n';
 
     std::cout << "IR:" << std::hex << indexRegister << '\n';
 
@@ -205,4 +254,4 @@ int main(){
     // }
 
     return 0;
-}
+    }

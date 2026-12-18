@@ -1,5 +1,6 @@
 # Compiled binaries
 chip8
+/main
 *.exe
 *.o
 a.out
@@ -10,6 +11,8 @@ build/
 # Temporary experiments
 scratch
 scratch.cpp
+scratch2.cpp
+scratch2
 
 # ROM files
 *.ch8
