@@ -12,6 +12,7 @@ int main(){
     uint16_t indexRegister{};
     uint16_t PC{0x200}; //programCounter
     uint8_t* start = memory.data() + PC;
+    std::array<uint16_t, 16> stack{};
     uint8_t stackPointer{};
 
     constexpr int DISPLAY_WIDTH{64};
@@ -22,7 +23,7 @@ int main(){
 
     
     std::ifstream rom{
-        "ibm-logo.ch8",
+        "stack-underflow.ch8",
         std::ios::binary | std::ios::ate //Opens the file and positions the cursor at the end.
     };
 
@@ -48,7 +49,7 @@ int main(){
 
 
 
-    for (int i = 0; i < 20; i++){
+    for (int i = 0; i < 17; i++){
         //Thinking about putting if PC <= memory.size()- 2 here
         uint16_t fetchedInstruction{};
         if (PC <= memory.size()- 2){
@@ -77,10 +78,13 @@ int main(){
                     display.fill(0);
                     break;
                 }
-                // else if (kk == 0xEE){
-                //     //finish later
-                //     break;
-                // }
+                else if (kk == 0xEE){
+                    if (stackPointer == 0){
+                        throw std::underflow_error("Stack underflow: cannot pop from an empty stack");
+                    }
+                    PC = stack[--stackPointer];
+                    break;
+                }
                 else{
                     throw std::invalid_argument("Unknown command 0x0"); 
                 }
@@ -91,12 +95,51 @@ int main(){
                 PC = NNN;
                 break;
 
+            case 0x0002:
+                if (stackPointer >= stack.size()){
+                    throw std::overflow_error("Stack overflow: maximum stack capacity reached");
+                }
+                stack[stackPointer++] = PC;
+
+                PC = NNN;
+                break;
+                
+            case 0x0003: 
+                if (registers[x] == kk){
+                    PC += 0x2;
+                }
+                break;
+            case 0x0004: 
+                if (registers[x] != kk){
+                    PC += 0x2;
+                }
+                break;
+            case 0x0005: 
+                if (n == 0x0){
+                    if (registers[x] == registers[y]){
+                        PC += 0x2;
+                    }
+                }
+                else{
+                     throw std::invalid_argument("Unknown command starting with opcode 0x5"); 
+                }
+                break;
             case 0x0006: //6xkk set register Vx to the value kk. 
                 registers[x] = kk;
                 break;
             case 0x0007:
                 //7xkk - Add kk to Vx
                 registers[x] +=kk;
+                break;
+            case 0x0009:
+                if (n == 0x0){
+                    if (registers[x] != registers[y]){
+                        PC += 0x2;
+                    }
+                }
+                else{
+                     throw std::invalid_argument("Unknown command starting with opcode 0x9"); 
+                }
                 break;
             case 0x000A:
                 indexRegister = NNN;
@@ -136,28 +179,30 @@ int main(){
 
         }
     }
-    for (int i = 1; i <=1; i++){
+    for (int i = 1; i <=3; i++){
     std::cout << "Register V" <<  std::dec << static_cast<int>(i)<<": " << static_cast<int>(registers[i]) << '\n';
     }
     std::cout << "PC: 0x" << std::hex << PC << '\n';
 
+    std::cout << "SP: x" << std::hex << stackPointer << '\n';
+
     std::cout << "IR:" << std::hex << indexRegister << '\n';
 
-    std::cout << "display:" << '\n';;
+    // std::cout << "display:" << '\n';;
     
-    for (int i = 0; i < DISPLAY_HEIGHT; i++){
-        for (int j  = 0; j < DISPLAY_WIDTH; j++){
-            size_t index = i * DISPLAY_WIDTH + j;
-            if (display[index] == 1){
-                std::cout << "#";
-            }
-            else{
-                std::cout << ".";
-            }
-            std::cout << display[index];
-        }
-        std::cout << '\n';
-    }
+    // for (int i = 0; i < DISPLAY_HEIGHT; i++){
+    //     for (int j  = 0; j < DISPLAY_WIDTH; j++){
+    //         size_t index = i * DISPLAY_WIDTH + j;
+    //         if (display[index] == 1){
+    //             std::cout << "█";
+    //         }
+    //         else{
+    //             std::cout << " ";
+    //         }
+    //         std::cout << display[index];
+    //     }
+    //     std::cout << '\n';
+    // }
 
     return 0;
 }
