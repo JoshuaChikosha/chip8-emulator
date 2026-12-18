@@ -1,6 +1,7 @@
 # Compiled binaries
 chip8
 /main
+/tests
 *.exe
 *.o
 a.out
