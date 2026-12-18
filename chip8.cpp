@@ -136,7 +136,7 @@ void Chip8::step(){
                     break;
                 }
                 case 0x5:{
-                    bool noBorrow = registers[x] >= registers[y]; // compare before Vx is overwritten
+                    bool noBorrow = registers[x] >= registers[y]; //check before Vx changes
 
                     registers[x] = registers[x] - registers[y];
                     registers[0xF] = noBorrow;
@@ -144,9 +144,9 @@ void Chip8::step(){
                     break;
                 }
                 case 0x6:{
-                    uint8_t shiftedOut = registers[x] & 0x1; // Save least significant bit before shifting
+                    uint8_t shiftedOut = registers[x] & 0x1; //save least significant bit before shifting
                     registers[x] >>= 1;
-                    registers[0xF] = shiftedOut; // Set VF last so it's correct even when x is 0xF
+                    registers[0xF] = shiftedOut; //set VF last in case x is 0xF
                     break;
                 }
                 case 0x7:{
@@ -158,9 +158,9 @@ void Chip8::step(){
                     break;
                 }
                 case 0xE:{
-                    uint8_t shiftedOut = (registers[x] & 0x80) >> 7; // Save most significant bit before shifting
+                    uint8_t shiftedOut = (registers[x] & 0x80) >> 7; //save most significant bit before shifting
                     registers[x] <<= 1;
-                    registers[0xF] = shiftedOut; // Set VF last so it's correct even when x is 0xF
+                    registers[0xF] = shiftedOut; //set VF last in case x is 0xF
                     break;
                 }
             }
@@ -177,6 +177,13 @@ void Chip8::step(){
             break;
         case 0x000A:
             indexRegister = NNN;
+            break;
+        case 0x000B: //BNNN - Jump to NNN + V0
+            //quirk: SUPER-CHIP adds Vx instead of V0
+            PC = NNN + registers[0];
+            break;
+        case 0x000C: //Cxkk - Set Vx to random byte & kk
+            registers[x] = rng() & kk;
             break;
         
         case 0x000D:{ //there's only one D instruction. 
@@ -210,8 +217,42 @@ void Chip8::step(){
         
         case 0x000F:
             switch (kk){
+                case 0x07: //Fx07 - Read the delay timer into Vx
+                    registers[x] = delayTimer;
+                    break;
+                case 0x15: //Fx15 - Set the delay timer to Vx
+                    delayTimer = registers[x];
+                    break;
+                case 0x18: //Fx18 - Set the sound timer to Vx
+                    soundTimer = registers[x];
+                    break;
                 case 0x1E:
                     indexRegister += registers[x];
+                    break;
+                case 0x33: //Fx33 - Store the hundreds, tens and ones digits of Vx at I, I+1, I+2
+                    if (indexRegister + 2u >= memory.size()){
+                        throw std::out_of_range("Fx33: write past the end of memory");
+                    }
+                    memory[indexRegister] = registers[x] / 100;
+                    memory[indexRegister + 1] = registers[x] / 10 % 10;
+                    memory[indexRegister + 2] = registers[x] % 10;
+                    break;
+                //quirk: original CHIP-8 also changes I to I + x + 1 for Fx55 and Fx65, here I stays the same
+                case 0x55: //Fx55 - Store V0 through Vx in memory starting at I
+                    if (indexRegister + x >= static_cast<int>(memory.size())){
+                        throw std::out_of_range("Fx55: write past the end of memory");
+                    }
+                    for (int i = 0; i <= x; i++){
+                        memory[indexRegister + i] = registers[i];
+                    }
+                    break;
+                case 0x65: //Fx65 - Load V0 through Vx from memory starting at I
+                    if (indexRegister + x >= static_cast<int>(memory.size())){
+                        throw std::out_of_range("Fx65: read past the end of memory");
+                    }
+                    for (int i = 0; i <= x; i++){
+                        registers[i] = memory[indexRegister + i];
+                    }
                     break;
                 default:
                     throw std::invalid_argument("Unknown command starting with opcode 0xF");

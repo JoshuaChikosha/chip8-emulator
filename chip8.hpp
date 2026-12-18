@@ -2,10 +2,10 @@
 
 #include <array>
 #include <cstdint>
+#include <random>
 #include <string>
 
-// The whole machine state. Members are public on purpose: the tests and the
-// frontend need to look at registers and the display directly.
+//public so main and the tests can read the registers and display
 struct Chip8 {
     static constexpr int DISPLAY_WIDTH{64};
     static constexpr int DISPLAY_HEIGHT{32};
@@ -18,8 +18,14 @@ struct Chip8 {
     std::array<uint16_t, 16> stack{};
     uint8_t stackPointer{};
 
+    //step() doesn't count these down, main loop has to do it at 60 Hz
+    uint8_t delayTimer{};
+    uint8_t soundTimer{};
+
+    std::mt19937 rng{std::random_device{}()}; //random numbers for Cxkk
+
     std::array<uint8_t, DISPLAY_WIDTH * DISPLAY_HEIGHT> display{};
 
     void loadRom(const std::string& path);
-    void step(); // fetch, decode and execute one instruction
+    void step(); //runs one instruction
 };
