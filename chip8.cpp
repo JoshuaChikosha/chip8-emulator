@@ -58,6 +58,15 @@ void Chip8::loadRom(const std::string& path){
     } //C++ provides the following member function for reading unformatted data from a stream:
 }
 
+void Chip8::tickTimers(){
+    if (delayTimer > 0){
+        delayTimer--;
+    }
+    if (soundTimer > 0){
+        soundTimer--;
+    }
+}
+
 void Chip8::step(){
     //Thinking about putting if PC <= memory.size()- 2 here
     uint16_t fetchedInstruction{};
@@ -69,9 +78,6 @@ void Chip8::step(){
     }
 
 
-    std::cout << "Fetched Instruction: 0x";
-    std::cout << std::hex << fetchedInstruction << '\n';
-    
     PC += 0x2;
     
     uint8_t opcode = (fetchedInstruction & 0xF000) >> 12; // can just do uint8_t opcode = fetchedInstruction >> 12; since the 12 bits go away when shifting
@@ -87,7 +93,7 @@ void Chip8::step(){
                 display.fill(0);
                 break;
             }
-            else if (kk == 0xEE){
+            else if (NNN == 0x0EE){
                 if (stackPointer == 0){
                     throw std::underflow_error("Stack underflow: cannot pop from an empty stack");
                 }
@@ -188,6 +194,8 @@ void Chip8::step(){
                     registers[0xF] = shiftedOut; //set VF last in case x is 0xF
                     break;
                 }
+                default:
+                    throw std::invalid_argument("Unknown command starting with opcode 0x8");
             }
             break;
         case 0x0009:
@@ -212,11 +220,12 @@ void Chip8::step(){
             break;
         
         case 0x000D:{ //there's only one D instruction. 
-            uint8_t startY = registers[y];
-            uint8_t startX = registers[x];
+            //quirk: the start position wraps around the screen, but the sprite itself gets cut off at the edges
+            uint8_t startY = registers[y] % DISPLAY_HEIGHT;
+            uint8_t startX = registers[x] % DISPLAY_WIDTH;
             registers[0xF] = 0; // Reset collision flag before drawing
 
-            if ( memory.size()< indexRegister + n){ //	Returns the current read position (since It got moved to the end we now know the size of the file.)
+            if ( memory.size()< indexRegister + n){ //sprite would be read from past the end of memory
                 throw std::runtime_error("sprite too large: exceeds maximum allowed size.");
             }
             for (int row  = 0; row <  n; ++row){
@@ -224,8 +233,11 @@ void Chip8::step(){
                 uint8_t mask{0x80};
                 for (int  col = 0; col < 8; col++){
                     if (spriteByte & mask){
-                        uint8_t pixelY = (startY + row) % 32;
-                        uint8_t pixelX = (startX + col) % 64;
+                        int pixelY = startY + row;
+                        int pixelX = startX + col;
+                        if (pixelY >= DISPLAY_HEIGHT || pixelX >= DISPLAY_WIDTH){
+                            break; //everything further right is off the screen too
+                        }
                         size_t index = (pixelY * DISPLAY_WIDTH) + pixelX;
 
                         if (display[index] == 1) {

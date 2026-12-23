@@ -292,6 +292,68 @@ static void testWaitForKey(){ //Fx0A
     CHECK(chip8.waitingKey == -1); //ready for the next Fx0A
 }
 
+//true if the instruction threw invalid_argument
+static bool isUnknown(uint16_t instruction){
+    Chip8 chip8 = withProgram({instruction});
+    chip8.stackPointer = 1; //so a return would work if it got treated as one
+    try {
+        chip8.step();
+    } catch (const std::invalid_argument&){
+        return true;
+    }
+    return false;
+}
+
+static void testUnknownInstructions(){
+    CHECK(isUnknown(0x8128)); //there's no 8xy8
+    CHECK(isUnknown(0x01EE)); //only 00EE is a return
+    CHECK(!isUnknown(0x00EE));
+}
+
+//draws a solid sprite 8 wide and 2 tall at x, y
+static Chip8 drawBlock(int x, int y){
+    Chip8 chip8 = withProgram({0xD122});
+    chip8.registers[1] = x;
+    chip8.registers[2] = y;
+    chip8.indexRegister = 0x300;
+    chip8.memory[0x300] = 0xFF;
+    chip8.memory[0x301] = 0xFF;
+    chip8.step();
+    return chip8;
+}
+
+static int litPixels(const Chip8& chip8){
+    int lit = 0;
+    for (uint8_t pixel : chip8.display){
+        lit += pixel;
+    }
+    return lit;
+}
+
+static void testDrawAtEdges(){
+    Chip8 corner = drawBlock(62, 31); //only 2 columns and 1 row fit
+    CHECK(corner.display[31 * Chip8::DISPLAY_WIDTH + 62] == 1);
+    CHECK(corner.display[31 * Chip8::DISPLAY_WIDTH + 63] == 1);
+    CHECK(litPixels(corner) == 2); //nothing showed up on the other side
+
+    Chip8 offScreen = drawBlock(64 + 3, 32 + 2); //starts off screen, so it wraps to 3, 2
+    CHECK(offScreen.display[2 * Chip8::DISPLAY_WIDTH + 3] == 1);
+    CHECK(litPixels(offScreen) == 16);
+}
+
+static void testTickTimers(){
+    Chip8 chip8;
+    chip8.delayTimer = 2;
+    chip8.soundTimer = 1;
+    chip8.tickTimers();
+    CHECK(chip8.delayTimer == 1);
+    CHECK(chip8.soundTimer == 0);
+    chip8.tickTimers();
+    chip8.tickTimers();
+    CHECK(chip8.delayTimer == 0); //stops at 0, doesn't wrap around to 255
+    CHECK(chip8.soundTimer == 0);
+}
+
 int main(){
     testMathFlags();
     testFlagWinsWhenXIsVF();
@@ -310,6 +372,9 @@ int main(){
     testFontDigits();
     testKeySkips();
     testWaitForKey();
+    testUnknownInstructions();
+    testDrawAtEdges();
+    testTickTimers();
 
     if (failures > 0){
         std::cerr << failures << " check(s) failed\n";

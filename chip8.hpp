@@ -19,7 +19,7 @@ struct Chip8 {
     std::array<uint16_t, 16> stack{};
     uint8_t stackPointer{};
 
-    //step() doesn't count these down, main loop has to do it at 60 Hz
+    //step() doesn't count these down, tickTimers() does
     uint8_t delayTimer{};
     uint8_t soundTimer{};
 
@@ -33,4 +33,5 @@ struct Chip8 {
     Chip8(); //puts the font in memory
     void loadRom(const std::string& path);
     void step(); //runs one instruction
+    void tickTimers(); //main loop calls this 60 times a second
 };
