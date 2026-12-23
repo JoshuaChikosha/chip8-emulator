@@ -24,6 +24,7 @@ struct Chip8 {
     uint8_t soundTimer{};
 
     std::array<bool, 16> keys{}; //true while that key is held down
+    bool drewThisFrame{}; //only one sprite can be drawn per frame, tickTimers() resets it
     int waitingKey{-1}; //key Fx0A saw go down, -1 if none yet
 
     std::mt19937 rng{std::random_device{}()}; //random numbers for Cxkk

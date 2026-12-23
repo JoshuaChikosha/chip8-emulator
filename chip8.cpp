@@ -65,6 +65,7 @@ void Chip8::tickTimers(){
     if (soundTimer > 0){
         soundTimer--;
     }
+    drewThisFrame = false; //a new frame starts, so Dxyn can draw again
 }
 
 void Chip8::step(){
@@ -147,18 +148,23 @@ void Chip8::step(){
             registers[x] +=kk;
             break;
         case 0x0008:
+            //quirk: like the original CHIP-8, 8xy1/2/3 set VF to 0 and 8xy6/E shift Vy into Vx
+            //SUPER-CHIP leaves VF alone and shifts Vx itself
             switch (n){
                 case 0x0:
                     registers[x] = registers[y];
                     break;
                 case 0x1:
                     registers[x] |= registers[y];
+                    registers[0xF] = 0;
                     break;
                 case 0x2:
                     registers[x] &= registers[y];
+                    registers[0xF] = 0;
                     break;
                 case 0x3:
                     registers[x] ^= registers[y];
+                    registers[0xF] = 0;
                     break;
                 case 0x4:{  
                     uint16_t sum = registers[x] + registers[y]; //avoid overflow by using a larger type for the sum
@@ -175,8 +181,8 @@ void Chip8::step(){
                     break;
                 }
                 case 0x6:{
-                    uint8_t shiftedOut = registers[x] & 0x1; //save least significant bit before shifting
-                    registers[x] >>= 1;
+                    uint8_t shiftedOut = registers[y] & 0x1; //save least significant bit before shifting
+                    registers[x] = registers[y] >> 1;
                     registers[0xF] = shiftedOut; //set VF last in case x is 0xF
                     break;
                 }
@@ -189,8 +195,8 @@ void Chip8::step(){
                     break;
                 }
                 case 0xE:{
-                    uint8_t shiftedOut = (registers[x] & 0x80) >> 7; //save most significant bit before shifting
-                    registers[x] <<= 1;
+                    uint8_t shiftedOut = (registers[y] & 0x80) >> 7; //save most significant bit before shifting
+                    registers[x] = registers[y] << 1;
                     registers[0xF] = shiftedOut; //set VF last in case x is 0xF
                     break;
                 }
@@ -220,6 +226,13 @@ void Chip8::step(){
             break;
         
         case 0x000D:{ //there's only one D instruction. 
+            //quirk: the original waits for the next frame, so at most one sprite per frame
+            if (drewThisFrame){
+                PC -= 0x2; //try this same instruction again next step
+                break;
+            }
+            drewThisFrame = true;
+
             //quirk: the start position wraps around the screen, but the sprite itself gets cut off at the edges
             uint8_t startY = registers[y] % DISPLAY_HEIGHT;
             uint8_t startX = registers[x] % DISPLAY_WIDTH;
@@ -308,7 +321,7 @@ void Chip8::step(){
                     memory[indexRegister + 1] = registers[x] / 10 % 10;
                     memory[indexRegister + 2] = registers[x] % 10;
                     break;
-                //quirk: original CHIP-8 also changes I to I + x + 1 for Fx55 and Fx65, here I stays the same
+                //quirk: Fx55 and Fx65 leave I just past the last byte, like the original. SUPER-CHIP leaves I alone
                 case 0x55: //Fx55 - Store V0 through Vx in memory starting at I
                     if (indexRegister + x >= static_cast<int>(memory.size())){
                         throw std::out_of_range("Fx55: write past the end of memory");
@@ -316,6 +329,7 @@ void Chip8::step(){
                     for (int i = 0; i <= x; i++){
                         memory[indexRegister + i] = registers[i];
                     }
+                    indexRegister += x + 1;
                     break;
                 case 0x65: //Fx65 - Load V0 through Vx from memory starting at I
                     if (indexRegister + x >= static_cast<int>(memory.size())){
@@ -324,6 +338,7 @@ void Chip8::step(){
                     for (int i = 0; i <= x; i++){
                         registers[i] = memory[indexRegister + i];
                     }
+                    indexRegister += x + 1;
                     break;
                 default:
                     throw std::invalid_argument("Unknown command starting with opcode 0xF");

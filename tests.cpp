@@ -48,6 +48,8 @@ static void testMathFlags(){
     checkMath(0x8127, 8, 8, 0, 1);
     checkMath(0x8116, 5, 0, 2, 1);
     checkMath(0x811E, 0x81, 0, 2, 1);
+    checkMath(0x8126, 0, 5, 2, 1); //shifts V2 and puts it in V1
+    checkMath(0x812E, 0, 0x81, 2, 1);
 }
 
 static void testFlagWinsWhenXIsVF(){
@@ -79,6 +81,7 @@ static void testDrawCollision(){
     chip8.step();
     CHECK(chip8.display[0] == 1);
     CHECK(chip8.registers[0xF] == 0);
+    chip8.tickTimers(); //next frame, so it can draw again
     chip8.step(); //drawing it again erases it
     CHECK(chip8.display[0] == 0);
     CHECK(chip8.registers[0xF] == 1);
@@ -193,7 +196,7 @@ static void testStoreRegisters(){ //Fx55
     CHECK(chip8.memory[0x301] == 2);
     CHECK(chip8.memory[0x302] == 3); //V2 is included
     CHECK(chip8.memory[0x303] == 0); //V3 isn't
-    CHECK(chip8.indexRegister == 0x300);
+    CHECK(chip8.indexRegister == 0x303); //moved past the 3 bytes
 }
 
 static void testLoadRegisters(){ //Fx65
@@ -207,7 +210,7 @@ static void testLoadRegisters(){ //Fx65
     CHECK(chip8.registers[1] == 2);
     CHECK(chip8.registers[2] == 3);
     CHECK(chip8.registers[3] == 0);
-    CHECK(chip8.indexRegister == 0x300);
+    CHECK(chip8.indexRegister == 0x303);
 }
 
 //true if the instruction threw out_of_range
@@ -354,6 +357,37 @@ static void testTickTimers(){
     CHECK(chip8.soundTimer == 0);
 }
 
+//runs 8xy1, 8xy2 or 8xy3 and checks that VF gets reset
+static void checkLogic(uint16_t instruction, int expected){
+    Chip8 chip8 = withProgram({instruction});
+    chip8.registers[1] = 0b1100;
+    chip8.registers[2] = 0b1010;
+    chip8.registers[0xF] = 7;
+    chip8.step();
+    CHECK(chip8.registers[1] == expected);
+    CHECK(chip8.registers[0xF] == 0);
+}
+
+static void testLogicResetsVF(){
+    checkLogic(0x8121, 0b1110);
+    checkLogic(0x8122, 0b1000);
+    checkLogic(0x8123, 0b0110);
+}
+
+static void testOneDrawPerFrame(){
+    Chip8 chip8 = withProgram({0xD121, 0xD121});
+    chip8.indexRegister = 0x300;
+    chip8.memory[0x300] = 0x80;
+    chip8.step();
+    chip8.step(); //same frame, so this one waits
+    CHECK(chip8.PC == 0x202);
+    CHECK(chip8.display[0] == 1);
+    chip8.tickTimers();
+    chip8.step(); //new frame, so it draws
+    CHECK(chip8.PC == 0x204);
+    CHECK(chip8.display[0] == 0);
+}
+
 int main(){
     testMathFlags();
     testFlagWinsWhenXIsVF();
@@ -375,6 +409,8 @@ int main(){
     testUnknownInstructions();
     testDrawAtEdges();
     testTickTimers();
+    testLogicResetsVF();
+    testOneDrawPerFrame();
 
     if (failures > 0){
         std::cerr << failures << " check(s) failed\n";

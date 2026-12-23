@@ -25,3 +25,15 @@ Measured with a ROM that waits on the delay timer for 180 ticks (should be 3 sec
 - sleep_until: 2.99 s
 
 Using steady_clock because it never goes backwards, even if the computer's time gets changed.
+
+## Quirks
+
+CHIP-8 interpreters disagree on some details. This one matches the original machine (COSMAC VIP):
+- 8xy1, 8xy2, 8xy3 also set VF to 0
+- 8xy6, 8xyE shift Vy and store it in Vx
+- BNNN adds V0
+- Fx55, Fx65 leave I at I + x + 1
+- Dxyn waits for the next frame, so at most 60 sprites a second
+- Dxyn cuts sprites off at the screen edge, only the start position wraps
+
+Some later games expect the SUPER-CHIP versions instead. Checked with 5-quirks.ch8 from the Timendus test suite.
