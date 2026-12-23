@@ -9,6 +9,7 @@
 struct Chip8 {
     static constexpr int DISPLAY_WIDTH{64};
     static constexpr int DISPLAY_HEIGHT{32};
+    static constexpr uint16_t FONT_START{0x50}; //digit sprites live here, below the ROM at 0x200
 
     std::array<uint8_t, 4096> memory{};
     std::array<uint8_t, 16> registers{};
@@ -22,10 +23,14 @@ struct Chip8 {
     uint8_t delayTimer{};
     uint8_t soundTimer{};
 
+    std::array<bool, 16> keys{}; //true while that key is held down
+    int waitingKey{-1}; //key Fx0A saw go down, -1 if none yet
+
     std::mt19937 rng{std::random_device{}()}; //random numbers for Cxkk
 
     std::array<uint8_t, DISPLAY_WIDTH * DISPLAY_HEIGHT> display{};
 
+    Chip8(); //puts the font in memory
     void loadRom(const std::string& path);
     void step(); //runs one instruction
 };

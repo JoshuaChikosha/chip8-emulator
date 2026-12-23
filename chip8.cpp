@@ -1,8 +1,33 @@
 #include "chip8.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+
+//each digit is 5 rows, only the left 4 bits of a row are used
+static constexpr std::array<uint8_t, 16 * 5> FONT{
+    0xF0, 0x90, 0x90, 0x90, 0xF0, //0
+    0x20, 0x60, 0x20, 0x20, 0x70, //1
+    0xF0, 0x10, 0xF0, 0x80, 0xF0, //2
+    0xF0, 0x10, 0xF0, 0x10, 0xF0, //3
+    0x90, 0x90, 0xF0, 0x10, 0x10, //4
+    0xF0, 0x80, 0xF0, 0x10, 0xF0, //5
+    0xF0, 0x80, 0xF0, 0x90, 0xF0, //6
+    0xF0, 0x10, 0x20, 0x40, 0x40, //7
+    0xF0, 0x90, 0xF0, 0x90, 0xF0, //8
+    0xF0, 0x90, 0xF0, 0x10, 0xF0, //9
+    0xF0, 0x90, 0xF0, 0x90, 0x90, //A
+    0xE0, 0x90, 0xE0, 0x90, 0xE0, //B
+    0xF0, 0x80, 0x80, 0x80, 0xF0, //C
+    0xE0, 0x90, 0x90, 0x90, 0xE0, //D
+    0xF0, 0x80, 0xF0, 0x80, 0xF0, //E
+    0xF0, 0x80, 0xF0, 0x80, 0x80  //F
+};
+
+Chip8::Chip8(){
+    std::copy(FONT.begin(), FONT.end(), memory.begin() + FONT_START);
+}
 
 void Chip8::loadRom(const std::string& path){
     uint8_t* start = memory.data() + PC;
@@ -215,10 +240,41 @@ void Chip8::step(){
             break;
         }
         
+        case 0x000E:{
+            bool keyDown = keys[registers[x] & 0x0F]; //only 16 keys, so only the low digit counts
+            if (kk == 0x9E){ //Ex9E - Skip if the key in Vx is down
+                if (keyDown){
+                    PC += 0x2;
+                }
+            }
+            else if (kk == 0xA1){ //ExA1 - Skip if the key in Vx is up
+                if (!keyDown){
+                    PC += 0x2;
+                }
+            }
+            else{
+                throw std::invalid_argument("Unknown command starting with opcode 0xE");
+            }
+            break;
+        }
+
         case 0x000F:
             switch (kk){
                 case 0x07: //Fx07 - Read the delay timer into Vx
                     registers[x] = delayTimer;
+                    break;
+                case 0x0A: //Fx0A - Wait for a key to be pressed and released, then put it in Vx
+                    if (waitingKey != -1 && !keys[waitingKey]){
+                        registers[x] = waitingKey;
+                        waitingKey = -1;
+                        break;
+                    }
+                    for (int i = 0; i < 16 && waitingKey == -1; i++){
+                        if (keys[i]){
+                            waitingKey = i;
+                        }
+                    }
+                    PC -= 0x2; //not done yet, so run this same instruction again next step
                     break;
                 case 0x15: //Fx15 - Set the delay timer to Vx
                     delayTimer = registers[x];
@@ -228,6 +284,9 @@ void Chip8::step(){
                     break;
                 case 0x1E:
                     indexRegister += registers[x];
+                    break;
+                case 0x29: //Fx29 - Point I at the font sprite for the low digit of Vx
+                    indexRegister = FONT_START + (registers[x] & 0x0F) * 5;
                     break;
                 case 0x33: //Fx33 - Store the hundreds, tens and ones digits of Vx at I, I+1, I+2
                     if (indexRegister + 2u >= memory.size()){

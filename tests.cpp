@@ -231,6 +231,67 @@ static void testMemoryBounds(){
     CHECK(goesOutOfBounds(0xF265, 0xFFE));
 }
 
+static void testFontDigits(){ //Fx29
+    Chip8 chip8 = withProgram({0xF129, 0xD235});
+    chip8.registers[1] = 0xA;
+    chip8.step();
+    CHECK(chip8.indexRegister == Chip8::FONT_START + 50); //10 digits before A, 5 bytes each
+    chip8.step(); //draw it at 0,0
+    const char* expected[5] = {
+        "####",
+        "#..#",
+        "####",
+        "#..#",
+        "#..#"
+    };
+    for (int row = 0; row < 5; row++){
+        for (int col = 0; col < 4; col++){
+            CHECK(chip8.display[row * Chip8::DISPLAY_WIDTH + col] == (expected[row][col] == '#'));
+        }
+    }
+
+    Chip8 last = withProgram({0xF129});
+    last.registers[1] = 0xFF; //only the low digit counts, so this is F
+    last.step();
+    CHECK(last.indexRegister == Chip8::FONT_START + 75);
+    CHECK(last.memory[last.indexRegister + 4] == 0x80); //bottom row of F, last byte of the font
+}
+
+//runs one key skip instruction with V1 = 5 and checks if it skipped
+static void checkKeySkip(uint16_t instruction, bool keyDown, bool skips){
+    Chip8 chip8 = withProgram({instruction});
+    chip8.registers[1] = 5;
+    chip8.keys[5] = keyDown;
+    chip8.step();
+    CHECK(chip8.PC == (skips ? 0x204 : 0x202));
+}
+
+static void testKeySkips(){ //Ex9E, ExA1
+    checkKeySkip(0xE19E, true, true);
+    checkKeySkip(0xE19E, false, false);
+    checkKeySkip(0xE1A1, true, false);
+    checkKeySkip(0xE1A1, false, true);
+}
+
+static void testWaitForKey(){ //Fx0A
+    Chip8 chip8 = withProgram({0xF10A});
+    chip8.registers[1] = 0xFF;
+
+    chip8.step(); //nothing pressed, so it stays on the same instruction
+    CHECK(chip8.PC == 0x200);
+
+    chip8.keys[7] = true;
+    chip8.step(); //pressed but not released yet, still waiting
+    CHECK(chip8.PC == 0x200);
+    CHECK(chip8.registers[1] == 0xFF);
+
+    chip8.keys[7] = false;
+    chip8.step(); //released, so now it finishes
+    CHECK(chip8.PC == 0x202);
+    CHECK(chip8.registers[1] == 7);
+    CHECK(chip8.waitingKey == -1); //ready for the next Fx0A
+}
+
 int main(){
     testMathFlags();
     testFlagWinsWhenXIsVF();
@@ -246,6 +307,9 @@ int main(){
     testStoreRegisters();
     testLoadRegisters();
     testMemoryBounds();
+    testFontDigits();
+    testKeySkips();
+    testWaitForKey();
 
     if (failures > 0){
         std::cerr << failures << " check(s) failed\n";
