@@ -1,6 +1,7 @@
 #include "chip8.hpp"
 
 #include <SDL2/SDL.h>
+#include <array>
 #include <chrono>
 #include <exception>
 #include <iostream>
@@ -58,6 +59,27 @@ static void run(const char* romPath){
         throw std::runtime_error{SDL_GetError()};
     }
 
+    //square wave: 50 samples high, 50 low, so it repeats 441 times a second
+    std::array<int16_t, 1600> beep{};
+    for (std::size_t i = 0; i < beep.size(); i++){
+        beep[i] = (i % 100 < 50) ? 3000 : -3000;
+    }
+
+    SDL_AudioSpec format{};
+    format.freq = 44100; //samples per second
+    format.format = AUDIO_S16SYS; //each sample is an int16_t
+    format.channels = 1;
+    format.samples = 512;
+
+    SDL_AudioDeviceID audio = 0;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0){
+        audio = SDL_OpenAudioDevice(nullptr, 0, &format, nullptr, 0);
+    }
+    if (audio == 0){ //games still work without sound, so don't stop
+        std::cerr << "No sound: " << SDL_GetError() << '\n';
+    }
+    SDL_PauseAudioDevice(audio, 0); //devices start paused, 0 means unpause
+
     auto nextFrame = std::chrono::steady_clock::now();
     bool running = true;
     while (running){
@@ -78,6 +100,13 @@ static void run(const char* romPath){
         for (int i = 0; i < STEPS_PER_FRAME; i++){
             chip8.step();
         }
+
+        if (chip8.soundTimer == 0){
+            SDL_ClearQueuedAudio(audio);
+        }
+        else if (SDL_GetQueuedAudioSize(audio) < sizeof(beep)){ //running low, so add more
+            SDL_QueueAudio(audio, beep.data(), sizeof(beep));
+        }
         chip8.tickTimers();
 
         draw(renderer, chip8);
@@ -86,6 +115,7 @@ static void run(const char* romPath){
         std::this_thread::sleep_until(nextFrame);
     }
 
+    SDL_CloseAudioDevice(audio);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
 }
